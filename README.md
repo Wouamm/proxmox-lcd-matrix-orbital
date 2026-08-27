@@ -107,7 +107,7 @@ For the sake of complete openness:
 * **Developer Status:** I am **not a professional developer**. This project was created out of passion for home-lab automation.
 * **Compatibility Warning:** This tool comes with **absolutely no guarantee** of flawless operation on other screen models from the Matrix Orbital brand. It was developed specifically to match the **Matrix Orbital MX2 USB** series interface and commands, and your mileage may vary depending on your exact hardware revision.
 
-==============================================================================
+============================================================================
 
 # Affichage Proxmox LCD Matrix Orbital 🚀
 
