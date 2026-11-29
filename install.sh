@@ -70,6 +70,58 @@ done
 echo "✅ Date format token recorded."
 echo ""
 
+# 💡 1d. DEFAULT BRIGHTNESS SELECTION
+echo "💡 Default backlight brightness configuration..."
+read -p "📝 Enter default active brightness (0-255) [200]: " INPUT_BRIGHTNESS
+SELECTED_BRIGHTNESS=${INPUT_BRIGHTNESS:-200}
+echo "✅ Default brightness set to: $SELECTED_BRIGHTNESS"
+echo ""
+
+# 🌙 1e. SCHEDULED DIMMING MODE SELECTION
+echo "🌙 Backlight time-based dimming configuration..."
+PS3="👉 Do you want to enable automatic time-based brightness reduction? "
+REPLY=""
+select SCHEDULE_CHOICE in "Disabled" "Automatic (Summer/Winter profiles)" "Fixed daily schedule"; do
+    case $REPLY in
+        1) 
+            SELECTED_SCHEDULE_MODE="DISABLED"
+            echo "✅ Scheduled dimming disabled."
+            break 
+            ;;
+        2) 
+            SELECTED_SCHEDULE_MODE="SEASONAL"
+            echo "✅ Seasonal automatic dimming enabled."
+            read -p "📝 Enter night brightness level (0-255) [40]: " INPUT_NIGHT_BRIGHT
+            SELECTED_NIGHT_BRIGHT=${INPUT_NIGHT_BRIGHT:-40}
+            
+            read -p "📝 Summer night start time [22:30]: " S_START
+            SELECTED_SUMMER_START=${S_START:-22:30}
+            read -p "📝 Summer morning end time [06:30]: " S_END
+            SELECTED_SUMMER_END=${S_END:-06:30}
+            
+            read -p "📝 Winter night start time [20:00]: " W_START
+            SELECTED_WINTER_START=${W_START:-20:00}
+            read -p "📝 Winter morning end time [07:30]: " W_END
+            SELECTED_WINTER_END=${W_END:-07:30}
+            break 
+            ;;
+        3) 
+            SELECTED_SCHEDULE_MODE="FIXED"
+            echo "✅ Fixed daily scheduled dimming enabled."
+            read -p "📝 Enter night brightness level (0-255) [40]: " INPUT_NIGHT_BRIGHT
+            SELECTED_NIGHT_BRIGHT=${INPUT_NIGHT_BRIGHT:-40}
+            
+            read -p "📝 Daily night start time [21:00]: " F_START
+            SELECTED_FIXED_START=${F_START:-21:00}
+            read -p "📝 Daily morning end time [07:00]: " F_END
+            SELECTED_FIXED_END=${F_END:-07:00}
+            break 
+            ;;
+        *) echo "❌ Invalid selection." ;;
+    esac
+done
+echo ""
+
 # 🔌 2. SCREEN DETECT & SELECTION
 echo "🔍 Detecting Matrix Orbital screens..."
 while true; do
@@ -123,12 +175,16 @@ select CLUSTER_CHOICE in "Yes" "No"; do
             echo ""
             read -p "📝 Enter IP address for PVE-02: " INPUT_IP_02
             read -p "📝 Enter display name for PVE-02 [PVE-02]: " INPUT_NAME_02
-            INPUT_NAME_02=${INPUT_NAME_02:-PVE-02} # Fallback to default if empty
+            INPUT_NAME_02=${INPUT_NAME_02:-PVE-02}
             
             echo ""
             read -p "📝 Enter IP address for PVE-03: " INPUT_IP_03
             read -p "📝 Enter display name for PVE-03 [PVE-03]: " INPUT_NAME_03
-            INPUT_NAME_03=${INPUT_NAME_03:-PVE-03} # Fallback to default if empty
+            INPUT_NAME_03=${INPUT_NAME_03:-PVE-03}
+            
+            echo ""
+            read -p "📝 Enter alert history retention in days [30]: " INPUT_RETENTION
+            SELECTED_RETENTION=${INPUT_RETENTION:-30}
             break 
             ;;
         2) 
@@ -153,18 +209,36 @@ sed -i "s|^TEMPERATURE_UNIT\s*=.*|TEMPERATURE_UNIT = \"$SELECTED_TEMP\"|" "$SCRI
 # Inject Date Format
 sed -i "s|^DATE_FORMAT\s*=.*|DATE_FORMAT = \"$SELECTED_DATE\"|" "$SCRIPT_NAME"
 
+# Inject Default Brightness
+sed -i "s|^DEFAULT_BRIGHTNESS\s*=.*|DEFAULT_BRIGHTNESS     = $SELECTED_BRIGHTNESS|" "$SCRIPT_NAME"
+
+# Inject Schedule Mode & Times
+sed -i "s|^SCHEDULE_MODE\s*=.*|SCHEDULE_MODE          = \"$SELECTED_SCHEDULE_MODE\"|" "$SCRIPT_NAME"
+if [ "$SELECTED_SCHEDULE_MODE" == "FIXED" ]; then
+    sed -i "s|^NIGHT_BRIGHTNESS\s*=.*|NIGHT_BRIGHTNESS       = ${SELECTED_NIGHT_BRIGHT:-40}|" "$SCRIPT_NAME"
+    sed -i "s|^FIXED_NIGHT_START\s*=.*|FIXED_NIGHT_START      = \"$SELECTED_FIXED_START\"|" "$SCRIPT_NAME"
+    sed -i "s|^FIXED_NIGHT_END\s*=.*|FIXED_NIGHT_END        = \"$SELECTED_FIXED_END\"|" "$SCRIPT_NAME"
+elif [ "$SELECTED_SCHEDULE_MODE" == "SEASONAL" ]; then
+    sed -i "s|^NIGHT_BRIGHTNESS\s*=.*|NIGHT_BRIGHTNESS       = ${SELECTED_NIGHT_BRIGHT:-40}|" "$SCRIPT_NAME"
+    sed -i "s|^SUMMER_NIGHT_START\s*=.*|SUMMER_NIGHT_START     = \"$SELECTED_SUMMER_START\"|" "$SCRIPT_NAME"
+    sed -i "s|^SUMMER_NIGHT_END\s*=.*|SUMMER_NIGHT_END       = \"$SELECTED_SUMMER_END\"|" "$SCRIPT_NAME"
+    sed -i "s|^WINTER_NIGHT_START\s*=.*|WINTER_NIGHT_START     = \"$SELECTED_WINTER_START\"|" "$SCRIPT_NAME"
+    sed -i "s|^WINTER_NIGHT_END\s*=.*|WINTER_NIGHT_END       = \"$SELECTED_WINTER_END\"|" "$SCRIPT_NAME"
+fi
+
 # Inject Serial Port
 sed -i "s|^SERIAL_PORT\s*=.*|SERIAL_PORT       = '$SELECTED_PORT'|" "$SCRIPT_NAME"
 
 # Inject Cluster Menu Activation
 sed -i "s|^ENABLE_CLUSTER_MENU\s*=.*|ENABLE_CLUSTER_MENU = $SELECTED_CLUSTER|" "$SCRIPT_NAME"
 
-# Inject Cluster Nodes details if enabled
+# Inject Cluster Nodes details & Retention if enabled
 if [ "$SELECTED_CLUSTER" == "True" ]; then
     sed -i "s|^IP_PVE_02\s*=.*|IP_PVE_02   = \"$INPUT_IP_02\"|" "$SCRIPT_NAME"
     sed -i "s|^NAME_PVE_02\s*=.*|NAME_PVE_02 = \"$INPUT_NAME_02\"|" "$SCRIPT_NAME"
     sed -i "s|^IP_PVE_03\s*=.*|IP_PVE_03   = \"$INPUT_IP_03\"|" "$SCRIPT_NAME"
     sed -i "s|^NAME_PVE_03\s*=.*|NAME_PVE_03 = \"$INPUT_NAME_03\"|" "$SCRIPT_NAME"
+    sed -i "s|^ALERT_RETENTION_DAYS\s*=.*|ALERT_RETENTION_DAYS   = ${SELECTED_RETENTION:-30}|" "$SCRIPT_NAME"
 fi
 
 echo "✅ Configuration successfully written!"
