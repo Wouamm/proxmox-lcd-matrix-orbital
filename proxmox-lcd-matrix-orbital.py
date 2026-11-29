@@ -27,18 +27,21 @@ BAUDRATE          = 19200
 TIMEOUT_BACKLIGHT = 40.0  # Time in seconds before switching to the standby clock
 
 # 💡 2b. BRIGHTNESS & SCHEDULE CONFIGURATION
-DEFAULT_BRIGHTNESS     = 200    # Default active brightness (0 to 255)
-CLOCK_BRIGHTNESS       = 1      # Default standby/clock brightness (0 to 255)
-NIGHT_BRIGHTNESS       = 40     # Dimmed brightness applied during night hours (0 to 255)
+DEFAULT_BRIGHTNESS     = 200    # Active screen brightness (0 to 255)
+CLOCK_BRIGHTNESS       = 1      # Daytime standby/clock brightness (0 to 255)
+NIGHT_BRIGHTNESS       = 40     # Dimmed standby/clock brightness during night hours (0 to 255)
 
-# 🌙 SCHEDULED DIMMING MODE: "DISABLED", "SEASONAL" (Summer/Winter), or "FIXED"
+# 🌙 SCHEDULED DIMMING MODE FOR STANDBY CLOCK:
+# "DISABLED" -> Standby clock uses CLOCK_BRIGHTNESS continuously
+# "SEASONAL" -> Standby clock dims based on Summer/Winter profiles (Europe DST)
+# "FIXED"    -> Standby clock dims based on FIXED_NIGHT_START and FIXED_NIGHT_END
 SCHEDULE_MODE          = "DISABLED"
 
 # Fixed schedule hours (Used if SCHEDULE_MODE = "FIXED")
 FIXED_NIGHT_START      = "21:00"
 FIXED_NIGHT_END        = "07:00"
 
-# Seasonal profiles (Used if SCHEDULE_MODE = "SEASONAL")
+# Seasonal profiles for Standby Clock (Used if SCHEDULE_MODE = "SEASONAL")
 SUMMER_NIGHT_START     = "22:30"
 SUMMER_NIGHT_END       = "06:30"
 
@@ -216,8 +219,8 @@ def is_night_time():
     if start_str <= end_str: return start_str <= now_str < end_str
     else: return now_str >= start_str or now_str < end_str
 
-def get_target_active_brightness():
-    return NIGHT_BRIGHTNESS if is_night_time() else DEFAULT_BRIGHTNESS
+def get_target_clock_brightness():
+    return NIGHT_BRIGHTNESS if is_night_time() else CLOCK_BRIGHTNESS
 
 def c_to_f(celsius_val):
     try: return int((float(celsius_val) * 9/5) + 32)
@@ -521,7 +524,9 @@ try:
     ser = serial.Serial(SERIAL_PORT, BAUDRATE, timeout=0.05)
     menu = MenuManager()
     
-    user_brightness, clock_brightness, current_applied_brightness = DEFAULT_BRIGHTNESS, CLOCK_BRIGHTNESS, DEFAULT_BRIGHTNESS
+    user_brightness = DEFAULT_BRIGHTNESS
+    clock_brightness = CLOCK_BRIGHTNESS
+    current_applied_brightness = DEFAULT_BRIGHTNESS
     
     ser.write(CMD_BACKLIGHT_ON)
     ser.write(b'\xFE\x99' + bytes([user_brightness]))
@@ -531,7 +536,12 @@ try:
 
     while True:
         now = time.time()
-        target_active_bright = get_target_active_brightness()
+        target_active_bright = DEFAULT_BRIGHTNESS
+        target_clock_bright = get_target_clock_brightness()
+        
+        if not show_clock and last_action_time == 0:
+            last_action_time = now
+            
         time_since_input = -1.0 if last_action_time == 0 else (now - last_action_time)
         is_alert_active = bool(active_offline_nodes) and not alert_dismissed
         
@@ -556,8 +566,8 @@ try:
                 elif action == 'F2':  
                     if not show_clock:
                         show_clock, last_action_time = True, 0
-                        ser.write(b'\xFE\x99' + bytes([clock_brightness]))
-                        current_applied_brightness, last_display_time = clock_brightness, 0
+                        ser.write(b'\xFE\x99' + bytes([target_clock_bright]))
+                        current_applied_brightness, last_display_time = target_clock_bright, 0
                         ser.write(CMD_CLEAR)
                         
                 elif action == 'UP':
@@ -594,12 +604,12 @@ try:
             if not show_clock and last_action_time > 0:
                 if time_since_input > TIMEOUT_BACKLIGHT:
                     show_clock, last_action_time = True, 0
-                    ser.write(b'\xFE\x99' + bytes([clock_brightness]))
-                    current_applied_brightness, last_display_time = clock_brightness, 0
+                    ser.write(b'\xFE\x99' + bytes([target_clock_bright]))
+                    current_applied_brightness, last_display_time = target_clock_bright, 0
                     ser.write(CMD_CLEAR)
                 elif time_since_input > (TIMEOUT_BACKLIGHT - 10.0):
                     fade_ratio = (time_since_input - (TIMEOUT_BACKLIGHT - 10.0)) / 10.0
-                    fade_target = max(clock_brightness, min(target_active_bright, int(target_active_bright - ((target_active_bright - clock_brightness) * fade_ratio))))
+                    fade_target = max(target_clock_bright, min(target_active_bright, int(target_active_bright - ((target_active_bright - target_clock_bright) * fade_ratio))))
                     if current_applied_brightness != fade_target:
                         ser.write(b'\xFE\x99' + bytes([fade_target]))
                         current_applied_brightness = fade_target
