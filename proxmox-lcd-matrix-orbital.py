@@ -61,6 +61,7 @@ NAME_PVE_03 = "PVE-03"
 
 ALERT_RETENTION_DAYS   = 30
 HISTORY_FILE           = "/root/scripts/cluster_alerts_history.json"
+BRIGHTNESS_STATE_FILE  = "/root/scripts/brightness_state.json"
 
 # ==============================================================================
 # ⛔ END OF CONFIGURATION - DO NOT MODIFY THE CODE BELOW
@@ -218,6 +219,49 @@ def is_night_time():
 
     if start_str <= end_str: return start_str <= now_str < end_str
     else: return now_str >= start_str or now_str < end_str
+
+def load_brightness_state():
+    defaults = {
+        "active": int(DEFAULT_BRIGHTNESS),
+        "clock_day": int(CLOCK_BRIGHTNESS),
+        "clock_night": int(NIGHT_BRIGHTNESS),
+    }
+    if not os.path.exists(BRIGHTNESS_STATE_FILE):
+        return defaults
+    try:
+        with open(BRIGHTNESS_STATE_FILE, "r") as f:
+            data = json.load(f)
+        if not isinstance(data, dict):
+            return defaults
+        active_val = int(data.get("active", defaults["active"]))
+        day_val = int(data.get("clock_day", defaults["clock_day"]))
+        night_val = int(data.get("clock_night", defaults["clock_night"]))
+        return {
+            "active": max(10, min(255, active_val)),
+            "clock_day": max(1, min(255, day_val)),
+            "clock_night": max(1, min(255, night_val)),
+        }
+    except Exception:
+        return defaults
+
+def save_brightness_state(active_val, day_val, night_val):
+    try:
+        parent = os.path.dirname(BRIGHTNESS_STATE_FILE)
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+        payload = {
+            "active": int(max(10, min(255, active_val))),
+            "clock_day": int(max(1, min(255, day_val))),
+            "clock_night": int(max(1, min(255, night_val))),
+        }
+        tmp_path = f"{BRIGHTNESS_STATE_FILE}.tmp"
+        with open(tmp_path, "w") as f:
+            json.dump(payload, f, indent=2)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp_path, BRIGHTNESS_STATE_FILE)
+    except Exception:
+        pass
 
 def get_target_clock_brightness():
     return NIGHT_BRIGHTNESS if is_night_time() else CLOCK_BRIGHTNESS
@@ -527,28 +571,37 @@ class MenuManager:
 try:
     ser = serial.Serial(SERIAL_PORT, BAUDRATE, timeout=0.05)
     menu = MenuManager()
-    
-    user_brightness = DEFAULT_BRIGHTNESS
-    clock_brightness = CLOCK_BRIGHTNESS
-    current_applied_brightness = DEFAULT_BRIGHTNESS
-    
+
+    saved_bright = load_brightness_state()
+    user_brightness = saved_bright["active"]
+    clock_day_brightness = saved_bright["clock_day"]
+    clock_night_brightness = saved_bright["clock_night"]
+    current_applied_brightness = user_brightness
+
+    last_night_state = is_night_time()
+
     ser.write(CMD_BACKLIGHT_ON)
     ser.write(b'\xFE\x99' + bytes([user_brightness]))
     ser.write(CMD_CLEAR)
-    
+
     show_clock, last_action_time, last_display_time = False, time.time(), 0
 
     while True:
         now = time.time()
-        target_active_bright = DEFAULT_BRIGHTNESS
-        target_clock_bright = get_target_clock_brightness()
-        
+        night_now = is_night_time()
+        schedule_switched = (night_now != last_night_state)
+        if schedule_switched:
+            last_night_state = night_now
+
+        target_active_bright = user_brightness
+        target_clock_bright = clock_night_brightness if night_now else clock_day_brightness
+
         if not show_clock and last_action_time == 0:
             last_action_time = now
-            
+
         time_since_input = -1.0 if last_action_time == 0 else (now - last_action_time)
         is_alert_active = bool(active_offline_nodes) and not alert_dismissed
-        
+
         if ser.in_waiting > 0:
             key = ser.read(1)
             if key in KEYS:
@@ -556,46 +609,58 @@ try:
                 if is_alert_active:
                     alert_dismissed, is_alert_active, last_action_time = True, False, now
                     ser.write(CMD_CLEAR)
-                
+
                 if action == 'F1':
                     ser.reset_input_buffer()
                     last_action_time = time.time()
                     if show_clock:
                         show_clock = False
-                        menu.reset_to_first_menu() 
+                        menu.reset_to_first_menu()
                         ser.write(b'\xFE\x99' + bytes([target_active_bright]))
                         current_applied_brightness, last_display_time = target_active_bright, 0
                         ser.write(CMD_CLEAR)
-                        
-                elif action == 'F2':  
+
+                elif action == 'F2':
                     if not show_clock:
                         show_clock, last_action_time = True, 0
                         ser.write(b'\xFE\x99' + bytes([target_clock_bright]))
                         current_applied_brightness, last_display_time = target_clock_bright, 0
                         ser.write(CMD_CLEAR)
-                        
+
                 elif action == 'UP':
                     if show_clock:
-                        clock_brightness = min(255, clock_brightness + 5)
-                        ser.write(b'\xFE\x99' + bytes([clock_brightness]))
-                        current_applied_brightness = clock_brightness
+                        if night_now:
+                            clock_night_brightness = min(255, clock_night_brightness + 5)
+                            new_b = clock_night_brightness
+                        else:
+                            clock_day_brightness = min(255, clock_day_brightness + 5)
+                            new_b = clock_day_brightness
+                        ser.write(b'\xFE\x99' + bytes([new_b]))
+                        current_applied_brightness = new_b
                     else:
                         user_brightness = min(255, user_brightness + 15)
                         ser.write(b'\xFE\x99' + bytes([user_brightness]))
                         current_applied_brightness = user_brightness
-                        
+                    save_brightness_state(user_brightness, clock_day_brightness, clock_night_brightness)
+
                 elif action == 'DOWN':
                     if show_clock:
-                        clock_brightness = max(1, clock_brightness - 5)
-                        ser.write(b'\xFE\x99' + bytes([clock_brightness]))
-                        current_applied_brightness = clock_brightness
+                        if night_now:
+                            clock_night_brightness = max(1, clock_night_brightness - 5)
+                            new_b = clock_night_brightness
+                        else:
+                            clock_day_brightness = max(1, clock_day_brightness - 5)
+                            new_b = clock_day_brightness
+                        ser.write(b'\xFE\x99' + bytes([new_b]))
+                        current_applied_brightness = new_b
                     else:
-                        user_brightness = max(10, user_brightness - 15) 
+                        user_brightness = max(10, user_brightness - 15)
                         ser.write(b'\xFE\x99' + bytes([user_brightness]))
                         current_applied_brightness = user_brightness
-                        
+                    save_brightness_state(user_brightness, clock_day_brightness, clock_night_brightness)
+
                 elif not show_clock:
-                    last_action_time = now  
+                    last_action_time = now
                     menu.handle_input(action)
                     ser.write(CMD_CLEAR)
 
@@ -621,7 +686,7 @@ try:
                     if current_applied_brightness != target_active_bright:
                         ser.write(b'\xFE\x99' + bytes([target_active_bright]))
                         current_applied_brightness = target_active_bright
-            elif show_clock:
+            elif show_clock and schedule_switched:
                 if current_applied_brightness != target_clock_bright:
                     ser.write(b'\xFE\x99' + bytes([target_clock_bright]))
                     current_applied_brightness = target_clock_bright
