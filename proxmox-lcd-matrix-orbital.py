@@ -28,8 +28,8 @@ TIMEOUT_BACKLIGHT = 40.0  # Time in seconds before switching to the standby cloc
 
 # 💡 2b. BRIGHTNESS & SCHEDULE CONFIGURATION
 DEFAULT_BRIGHTNESS     = 200    # Active screen brightness (0 to 255)
-CLOCK_BRIGHTNESS       = 1      # Daytime standby/clock brightness (0 to 255)
-NIGHT_BRIGHTNESS       = 40     # Dimmed standby/clock brightness during night hours (0 to 255)
+CLOCK_BRIGHTNESS       = 80     # Daytime standby/clock brightness (0 to 255)
+NIGHT_BRIGHTNESS       = 25     # Dimmed standby/clock brightness during night hours (0 to 255)
 
 # 🌙 SCHEDULED DIMMING MODE FOR STANDBY CLOCK:
 # "DISABLED" -> Standby clock uses CLOCK_BRIGHTNESS continuously
@@ -45,7 +45,7 @@ FIXED_NIGHT_END        = "07:00"
 SUMMER_NIGHT_START     = "22:30"
 SUMMER_NIGHT_END       = "06:30"
 
-WINTER_NIGHT_START     = "20:00"
+WINTER_NIGHT_START     = "18:30"
 WINTER_NIGHT_END       = "07:30"
 
 # 🚫 3. DISK FILTERS (SMART HEALTH)
