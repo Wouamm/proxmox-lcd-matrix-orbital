@@ -59,7 +59,7 @@ IP_PVE_03   = "192.168.1.52"
 NAME_PVE_02 = "PVE-02"        
 NAME_PVE_03 = "PVE-03"        
 
-ALERT_RETENTION_DAYS   = 30
+ALERT_RETENTION_DAYS   = 15
 HISTORY_FILE           = "/root/scripts/cluster_alerts_history.json"
 BRIGHTNESS_STATE_FILE  = "/root/scripts/brightness_state.json"
 
