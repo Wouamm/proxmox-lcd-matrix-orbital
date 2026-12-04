@@ -418,7 +418,9 @@ class MenuManager:
         self.main_index, self.sub_index, self.disk_detail_index = 0, 0, 0
         self.last_item_base, self.scroll_pos, self.scroll_wait = "", 0, 0
         self.main_menus = [TXT["menu_net"], TXT["menu_cpu"], TXT["menu_ram"], TXT["menu_vm"], TXT["menu_store"], TXT["menu_smart"]]
-        if ENABLE_CLUSTER_MENU: self.main_menus.append(TXT["menu_cluster"])
+        if ENABLE_CLUSTER_MENU:
+            self.main_menus.append(TXT["menu_cluster"])
+            self.main_menus.append(TXT["menu_history"])
         self.current_menu = "MAIN"
 
     def format_header(self, text):
@@ -459,7 +461,7 @@ class MenuManager:
             detail_items = [disk_data["model_line"], disk_data["serial_line"], disk_data["temp_line"], TXT["back"]]
             return self.format_header(disk_data["name"].upper()), detail_items[self.disk_detail_index]
         elif self.current_menu == "CLUSTER" and ENABLE_CLUSTER_MENU:
-            sub_items = [f"{NAME_PVE_02}: {cache['pve02']}", f"{NAME_PVE_03}: {cache['pve03']}", TXT["menu_history"], TXT["back"]]
+            sub_items = [f"{NAME_PVE_02}: {cache['pve02']}", f"{NAME_PVE_03}: {cache['pve03']}", TXT["back"]]
             return self.format_header("CLUSTER"), sub_items[self.sub_index]
         elif self.current_menu == "CLUSTER_HISTORY":
             with history_lock: history_list = list(alert_history)
@@ -473,7 +475,7 @@ class MenuManager:
             if action == 'LEFT': self.main_index = (self.main_index - 1) % len(self.main_menus)
             elif action == 'RIGHT': self.main_index = (self.main_index + 1) % len(self.main_menus)
             elif action == 'ENTER':
-                mapping = {0: "NETWORK", 1: "CPU", 2: "RAM", 3: "VM_LXC", 4: "STORAGE", 5: "SMART_HEALTH", 6: "CLUSTER"}
+                mapping = {0: "NETWORK", 1: "CPU", 2: "RAM", 3: "VM_LXC", 4: "STORAGE", 5: "SMART_HEALTH", 6: "CLUSTER", 7: "CLUSTER_HISTORY"}
                 self.current_menu, self.sub_index = mapping[self.main_index], 0
         elif self.current_menu == "SMART_DISK_DETAIL":
             if action == 'LEFT': self.disk_detail_index = (self.disk_detail_index - 1) % 4
@@ -486,12 +488,12 @@ class MenuManager:
             if action == 'LEFT': self.sub_index = (self.sub_index - 1) % max_items
             elif action == 'RIGHT': self.sub_index = (self.sub_index + 1) % max_items
             elif action == 'ENTER' and self.sub_index == (max_items - 1):
-                self.current_menu, self.sub_index = "CLUSTER", 0
+                self.current_menu, self.sub_index = "MAIN", 0
         else:
             if self.current_menu == "STORAGE": max_items = 1 + len(cache["storage_vols"])
             elif self.current_menu == "SMART_HEALTH": max_items = 1 + len(cache["storage_smart"])
             elif self.current_menu == "NETWORK": max_items = 1 + (len(cache["net_interfaces"]) * 2)
-            elif self.current_menu in ["VM_LXC", "CLUSTER"]: max_items = 4 if self.current_menu == "CLUSTER" else 3
+            elif self.current_menu in ["VM_LXC", "CLUSTER"]: max_items = 3
             else: max_items = 4 
             
             if action == 'LEFT': self.sub_index = (self.sub_index - 1) % max_items
@@ -500,8 +502,6 @@ class MenuManager:
                 if self.sub_index == (max_items - 1): self.current_menu = "MAIN"
                 elif self.current_menu == "SMART_HEALTH":
                     self.current_menu, self.disk_detail_index = "SMART_DISK_DETAIL", 0
-                elif self.current_menu == "CLUSTER" and self.sub_index == 2:
-                    self.current_menu, self.sub_index = "CLUSTER_HISTORY", 0
 
     def process_scrolling(self, text):
         item_base = text[:10] if len(text) > 10 else text
@@ -509,12 +509,16 @@ class MenuManager:
             self.last_item_base, self.scroll_pos, self.scroll_wait = item_base, 0, 0
             
         if len(text) <= 20: return text.ljust(20)
-        if self.scroll_wait < 4:
+        # Pause plus longue en debut de texte pour faciliter la lecture sur cristaux liquides
+        if self.scroll_wait < 8:
             self.scroll_wait += 1
             return text[:20]
             
         display_text = text[self.scroll_pos:self.scroll_pos+20]
-        self.scroll_pos += 1
+        # Avance d'un caractere toutes les 2 iterations d'affichage (~0.6s par pas)
+        if (self.scroll_wait - 8) % 2 == 0:
+            self.scroll_pos += 1
+        self.scroll_wait += 1
         if self.scroll_pos > len(text) - 15:
             self.scroll_pos, self.scroll_wait = 0, 0
         return display_text.ljust(20)
@@ -617,6 +621,10 @@ try:
                     if current_applied_brightness != target_active_bright:
                         ser.write(b'\xFE\x99' + bytes([target_active_bright]))
                         current_applied_brightness = target_active_bright
+            elif show_clock:
+                if current_applied_brightness != target_clock_bright:
+                    ser.write(b'\xFE\x99' + bytes([target_clock_bright]))
+                    current_applied_brightness = target_clock_bright
 
         if now - last_display_time >= 0.3:
             if is_alert_active:
