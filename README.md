@@ -46,7 +46,7 @@ MAIN MENU (Hostname / Time / Date)
 ├── 🧮 5. STORAGE (ZFS / Local storage usage %)
 ├── 🏥 6. SMART HEALTH (SMART status, life wearout & temp for drives)
 ├── 🖥️ 7. CLUSTER (Optional node status: PVE-02, PVE-03)
-└── 📜 8. HISTORY (30-day offline/online alert log)
+└── 📜 8. HISTORY (15-day offline/online alert log)
 ```
 
 ---
@@ -144,7 +144,7 @@ MENU PRINCIPAL (Nom d'hôte / Heure / Date)
 ├── 🧮 5. VOLUMETRIE (Stockages ZFS / Réseau / Local et usage %)
 ├── 🏥 6. SANTE SMART (Statut SMART, usure et température des disques)
 ├── 🖥️ 7. CLUSTER (Statut des nœuds PVE-02, PVE-03)
-└── 📜 8. HISTORIQUE (Journal des alertes de réseau/cluster sur 30 jours)
+└── 📜 8. HISTORIQUE (Journal des alertes de réseau/cluster sur 15 jours)
 ```
 
 ---
