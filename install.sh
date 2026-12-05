@@ -12,19 +12,24 @@ PYTHON_SCRIPT="$INSTALL_DIR/$SCRIPT_NAME"
 SERVICE_NAME="proxmox-lcd.service"
 SERVICE_FILE="/etc/systemd/system/$SERVICE_NAME"
 HISTORY_FILE="$INSTALL_DIR/cluster_alerts_history.json"
+BRIGHTNESS_FILE="$INSTALL_DIR/brightness_state.json"
 
 # ==============================================================================
-# 🌐 0. WIZARD LANGUAGE SELECTION (AT STARTUP)
+# 🌐 0. WIZARD LANGUAGE SELECTION & MAIN CANCEL OPTION
 # ==============================================================================
 echo "===================================================="
 echo "🌐 WIZARD LANGUAGE / LANGUE DE L'ASSISTANT"
 echo "===================================================="
 PS3="👉 Select wizard language / Choisissez la langue de l'assistant : "
 REPLY=""
-select WIZ_CHOICE in "English (EN)" "Français (FR)"; do
+select WIZ_CHOICE in "English (EN)" "Français (FR)" "Annuler / Cancel"; do
     case $REPLY in
         1) WIZ_LANG="EN"; break ;;
         2) WIZ_LANG="FR"; break ;;
+        3) 
+            echo "❌ Operations annulées / Operation cancelled."
+            exit 0
+            ;;
         *) echo "Invalid selection / Choix invalide." ;;
     esac
 done
@@ -68,8 +73,8 @@ msg_prev_summary() {
 }
 
 msg_uninstall_confirm() {
-    if [ "$WIZ_LANG" == "FR" ]; then echo "⚠️ Voulez-vous conserver votre configuration et/ou l'historique des alertes avant de desinstaller ?"
-    else echo "⚠️ Do you want to keep your configuration and/or alert history before uninstalling?"
+    if [ "$WIZ_LANG" == "FR" ]; then echo "⚠️ Voulez-vous conserver votre configuration et/ou vos fichiers de donnees (alertes, luminosite) avant de desinstaller ?"
+    else echo "⚠️ Do you want to keep your configuration and/or data files (alerts, brightness) before uninstalling?"
     fi
 }
 
@@ -86,7 +91,7 @@ msg_uninstalled_done() {
 }
 
 # ==============================================================================
-# 🔍 DETECT EXISTING INSTALLATION & RECOVER VALUES
+# 🔍 DETECT EXISTING INSTALLATION & RECOVER VALUES (INTERACTIVE LOOP)
 # ==============================================================================
 PREV_INSTALLED=false
 if [ -f "$PYTHON_SCRIPT" ] || [ -f "$SERVICE_FILE" ]; then
@@ -97,15 +102,15 @@ if [ -f "$PYTHON_SCRIPT" ] || [ -f "$SERVICE_FILE" ]; then
     EXISTING_TEMP=$(grep -E "^TEMPERATURE_UNIT\s*=" "$PYTHON_SCRIPT" 2>/dev/null | cut -d'=' -f2 | tr -d ' "' || echo "C")
     EXISTING_DATE=$(grep -E "^DATE_FORMAT\s*=" "$PYTHON_SCRIPT" 2>/dev/null | cut -d'=' -f2 | tr -d ' "' || echo "%d/%m/%Y")
     EXISTING_DEFAULT_BRIGHT=$(grep -E "^DEFAULT_BRIGHTNESS\s*=" "$PYTHON_SCRIPT" 2>/dev/null | cut -d'=' -f2 | tr -d ' ' || echo "200")
-    EXISTING_CLOCK_BRIGHT=$(grep -E "^CLOCK_BRIGHTNESS\s*=" "$PYTHON_SCRIPT" 2>/dev/null | cut -d'=' -f2 | tr -d ' ' || echo "1")
-    EXISTING_NIGHT_BRIGHT=$(grep -E "^NIGHT_BRIGHTNESS\s*=" "$PYTHON_SCRIPT" 2>/dev/null | cut -d'=' -f2 | tr -d ' ' || echo "40")
+    EXISTING_CLOCK_BRIGHT=$(grep -E "^CLOCK_BRIGHTNESS\s*=" "$PYTHON_SCRIPT" 2>/dev/null | cut -d'=' -f2 | tr -d ' ' || echo "80")
+    EXISTING_NIGHT_BRIGHT=$(grep -E "^NIGHT_BRIGHTNESS\s*=" "$PYTHON_SCRIPT" 2>/dev/null | cut -d'=' -f2 | tr -d ' ' || echo "25")
     EXISTING_SCHEDULE_MODE=$(grep -E "^SCHEDULE_MODE\s*=" "$PYTHON_SCRIPT" 2>/dev/null | cut -d'=' -f2 | tr -d ' "' || echo "DISABLED")
 
     EXISTING_FIXED_START=$(grep -E "^FIXED_NIGHT_START\s*=" "$PYTHON_SCRIPT" 2>/dev/null | cut -d'=' -f2 | tr -d ' "' || echo "21:00")
     EXISTING_FIXED_END=$(grep -E "^FIXED_NIGHT_END\s*=" "$PYTHON_SCRIPT" 2>/dev/null | cut -d'=' -f2 | tr -d ' "' || echo "07:00")
     EXISTING_SUMMER_START=$(grep -E "^SUMMER_NIGHT_START\s*=" "$PYTHON_SCRIPT" 2>/dev/null | cut -d'=' -f2 | tr -d ' "' || echo "22:30")
     EXISTING_SUMMER_END=$(grep -E "^SUMMER_NIGHT_END\s*=" "$PYTHON_SCRIPT" 2>/dev/null | cut -d'=' -f2 | tr -d ' "' || echo "06:30")
-    EXISTING_WINTER_START=$(grep -E "^WINTER_NIGHT_START\s*=" "$PYTHON_SCRIPT" 2>/dev/null | cut -d'=' -f2 | tr -d ' "' || echo "20:00")
+    EXISTING_WINTER_START=$(grep -E "^WINTER_NIGHT_START\s*=" "$PYTHON_SCRIPT" 2>/dev/null | cut -d'=' -f2 | tr -d ' "' || echo "18:30")
     EXISTING_WINTER_END=$(grep -E "^WINTER_NIGHT_END\s*=" "$PYTHON_SCRIPT" 2>/dev/null | cut -d'=' -f2 | tr -d ' "' || echo "07:30")
 
     EXISTING_PORT=$(grep -E "^SERIAL_PORT\s*=" "$PYTHON_SCRIPT" 2>/dev/null | cut -d'=' -f2 | tr -d " '" || echo "/dev/serial/by-id/usb-MO_MX2_MX3_MX6_xxxxx-if00-port0")
@@ -116,125 +121,135 @@ if [ -f "$PYTHON_SCRIPT" ] || [ -f "$SERVICE_FILE" ]; then
     EXISTING_NAME_03=$(grep -E "^NAME_PVE_03\s*=" "$PYTHON_SCRIPT" 2>/dev/null | cut -d'=' -f2 | tr -d ' "' || echo "PVE-03")
     EXISTING_RETENTION=$(grep -E "^ALERT_RETENTION_DAYS\s*=" "$PYTHON_SCRIPT" 2>/dev/null | cut -d'=' -f2 | tr -d ' ' || echo "30")
 
-    echo ""
-    msg_prev_summary
-    if [ "$WIZ_LANG" == "FR" ]; then
-        echo "  - Langue : $EXISTING_LANG"
-        echo "  - Unite temp. : °$EXISTING_TEMP"
-        echo "  - Port Serie : $EXISTING_PORT"
-        echo "  - Luminosite active par defaut : $EXISTING_DEFAULT_BRIGHT / 255"
-        echo "  - Luminosite horloge jour par defaut : $EXISTING_CLOCK_BRIGHT / 255"
-        echo "  - Mode variation horloge nuit : $EXISTING_SCHEDULE_MODE (Nuit: $EXISTING_NIGHT_BRIGHT/255)"
-        if [ "$EXISTING_SCHEDULE_MODE" == "SEASONAL" ]; then
-            echo "    * Profil Ete : $EXISTING_SUMMER_START -> $EXISTING_SUMMER_END"
-            echo "    * Profil Hiver : $EXISTING_WINTER_START -> $EXISTING_WINTER_END"
-        elif [ "$EXISTING_SCHEDULE_MODE" == "FIXED" ]; then
-            echo "    * Heures fixes : $EXISTING_FIXED_START -> $EXISTING_FIXED_END"
-        fi
-        echo "  - Menu Cluster : $EXISTING_CLUSTER"
-        if [ "$EXISTING_CLUSTER" == "True" ]; then
-            echo "    * Noeud 1 : $EXISTING_NAME_02 ($EXISTING_IP_02)"
-            echo "    * Noeud 2 : $EXISTING_NAME_03 ($EXISTING_IP_03)"
-            echo "    * Retention des alertes : $EXISTING_RETENTION jours"
-        fi
+    while true; do
         echo ""
-        PS3="👉 Que souhaitez-vous faire ? "
-        REPLY=""
-        select MODE_CHOICE in "Conserver la configuration existante (Mettre a jour le script uniquement)" "Reconfigurer partiellement / totalement" "Desinstaller le service et le script"; do
-            case $REPLY in
-                1) ACTION_MODE="KEEP"; break ;;
-                2) ACTION_MODE="RECONFIG"; break ;;
-                3) ACTION_MODE="UNINSTALL"; break ;;
-                *) echo "❌ Choix invalide." ;;
-            esac
-        done
-    else
-        echo "  - Language: $EXISTING_LANG"
-        echo "  - Temp. unit: °$EXISTING_TEMP"
-        echo "  - Serial port: $EXISTING_PORT"
-        echo "  - Default active brightness: $EXISTING_DEFAULT_BRIGHT / 255"
-        echo "  - Daytime clock brightness: $EXISTING_CLOCK_BRIGHT / 255"
-        echo "  - Night clock dimming mode: $EXISTING_SCHEDULE_MODE (Night: $EXISTING_NIGHT_BRIGHT/255)"
-        if [ "$EXISTING_SCHEDULE_MODE" == "SEASONAL" ]; then
-            echo "    * Summer profile: $EXISTING_SUMMER_START -> $EXISTING_SUMMER_END"
-            echo "    * Winter profile: $EXISTING_WINTER_START -> $EXISTING_WINTER_END"
-        elif [ "$EXISTING_SCHEDULE_MODE" == "FIXED" ]; then
-            echo "    * Fixed hours: $EXISTING_FIXED_START -> $EXISTING_FIXED_END"
+        msg_prev_summary
+        if [ "$WIZ_LANG" == "FR" ]; then
+            echo "  - Langue : $EXISTING_LANG"
+            echo "  - Unite temp. : °$EXISTING_TEMP"
+            echo "  - Port Serie : $EXISTING_PORT"
+            echo "  - Luminosite active par defaut : $EXISTING_DEFAULT_BRIGHT / 255"
+            echo "  - Luminosite horloge jour par defaut : $EXISTING_CLOCK_BRIGHT / 255"
+            echo "  - Mode variation horloge nuit : $EXISTING_SCHEDULE_MODE (Nuit: $EXISTING_NIGHT_BRIGHT/255)"
+            if [ "$EXISTING_SCHEDULE_MODE" == "SEASONAL" ]; then
+                echo "    * Profil Ete : $EXISTING_SUMMER_START -> $EXISTING_SUMMER_END"
+                echo "    * Profil Hiver : $EXISTING_WINTER_START -> $EXISTING_WINTER_END"
+            elif [ "$EXISTING_SCHEDULE_MODE" == "FIXED" ]; then
+                echo "    * Heures fixes : $EXISTING_FIXED_START -> $EXISTING_FIXED_END"
+            fi
+            echo "  - Menu Cluster : $EXISTING_CLUSTER"
+            if [ "$EXISTING_CLUSTER" == "True" ]; then
+                echo "    * Noeud 1 : $EXISTING_NAME_02 ($EXISTING_IP_02)"
+                echo "    * Noeud 2 : $EXISTING_NAME_03 ($EXISTING_IP_03)"
+                echo "    * Retention des alertes : $EXISTING_RETENTION jours"
+            fi
+            echo ""
+            PS3="👉 Que souhaitez-vous faire ? "
+            REPLY=""
+            select MODE_CHOICE in "Conserver la configuration existante (Mettre a jour le script uniquement)" "Reconfigurer partiellement / totalement" "Desinstaller le service et le script" "Annuler / Quitter"; do
+                case $REPLY in
+                    1) ACTION_MODE="KEEP"; break 2 ;;
+                    2) ACTION_MODE="RECONFIG"; break 2 ;;
+                    3) ACTION_MODE="UNINSTALL"; break ;;
+                    4) echo "❌ Operations annulées."; exit 0 ;;
+                    *) echo "❌ Choix invalide." ;;
+                esac
+            done
+        else
+            echo "  - Language: $EXISTING_LANG"
+            echo "  - Temp. unit: °$EXISTING_TEMP"
+            echo "  - Serial port: $EXISTING_PORT"
+            echo "  - Default active brightness: $EXISTING_DEFAULT_BRIGHT / 255"
+            echo "  - Daytime clock brightness: $EXISTING_CLOCK_BRIGHT / 255"
+            echo "  - Night clock dimming mode: $EXISTING_SCHEDULE_MODE (Night: $EXISTING_NIGHT_BRIGHT/255)"
+            if [ "$EXISTING_SCHEDULE_MODE" == "SEASONAL" ]; then
+                echo "    * Summer profile: $EXISTING_SUMMER_START -> $EXISTING_SUMMER_END"
+                echo "    * Winter profile: $EXISTING_WINTER_START -> $EXISTING_WINTER_END"
+            elif [ "$EXISTING_SCHEDULE_MODE" == "FIXED" ]; then
+                echo "    * Fixed hours: $EXISTING_FIXED_START -> $EXISTING_FIXED_END"
+            fi
+            echo "  - Cluster menu: $EXISTING_CLUSTER"
+            if [ "$EXISTING_CLUSTER" == "True" ]; then
+                echo "    * Node 1: $EXISTING_NAME_02 ($EXISTING_IP_02)"
+                echo "    * Node 2: $EXISTING_NAME_03 ($EXISTING_IP_03)"
+                echo "    * Alert history retention: $EXISTING_RETENTION days"
+            fi
+            echo ""
+            PS3="👉 What would you like to do? "
+            REPLY=""
+            select MODE_CHOICE in "Keep existing configuration (Update script only)" "Reconfigure partially / completely" "Uninstall service and script" "Cancel / Exit"; do
+                case $REPLY in
+                    1) ACTION_MODE="KEEP"; break 2 ;;
+                    2) ACTION_MODE="RECONFIG"; break 2 ;;
+                    3) ACTION_MODE="UNINSTALL"; break ;;
+                    4) echo "❌ Operations cancelled."; exit 0 ;;
+                    *) echo "❌ Invalid selection." ;;
+                esac
+            done
         fi
-        echo "  - Cluster menu: $EXISTING_CLUSTER"
-        if [ "$EXISTING_CLUSTER" == "True" ]; then
-            echo "    * Node 1: $EXISTING_NAME_02 ($EXISTING_IP_02)"
-            echo "    * Node 2: $EXISTING_NAME_03 ($EXISTING_IP_03)"
-            echo "    * Alert history retention: $EXISTING_RETENTION days"
+
+        # 🗑️ UNINSTALL SUB-MENU WORKFLOW WITH "BACK" OPTION
+        if [ "$ACTION_MODE" == "UNINSTALL" ]; then
+            echo ""
+            msg_uninstall_confirm
+            UNINST_CANCELLED=false
+            if [ "$WIZ_LANG" == "FR" ]; then
+                PS3="👉 Option de desinstallation : "
+                REPLY=""
+                select UNINST_OPT in "Desinstaller tout (Supprimer script, service, historique et etat de luminosite)" "Desinstaller le script et le service, MAIS CONSERVER la configuration et l'historique/luminosite" "Retour au menu principal"; do
+                    case $REPLY in
+                        1) KEEP_DATA=false; break ;;
+                        2) KEEP_DATA=true; break ;;
+                        3) UNINST_CANCELLED=true; break ;;
+                        *) echo "❌ Choix invalide." ;;
+                    esac
+                done
+            else
+                PS3="👉 Uninstall option: "
+                REPLY=""
+                select UNINST_OPT in "Full uninstall (Remove script, service, config, history & brightness state)" "Remove script & service ONLY, KEEP configuration, history & brightness state" "Back to main menu"; do
+                    case $REPLY in
+                        1) KEEP_DATA=false; break ;;
+                        2) KEEP_DATA=true; break ;;
+                        3) UNINST_CANCELLED=true; break ;;
+                        *) echo "❌ Invalid selection." ;;
+                    esac
+                done
+            fi
+
+            if [ "$UNINST_CANCELLED" == "true" ]; then
+                continue # Re-displays the previous main action menu
+            fi
+
+            msg_uninstalling
+            systemctl stop "$SERVICE_NAME" 2>/dev/null || true
+            systemctl disable "$SERVICE_NAME" 2>/dev/null || true
+            rm -f "$SERVICE_FILE"
+            systemctl daemon-reload
+
+            if [ "$KEEP_DATA" == "false" ]; then
+                rm -f "$PYTHON_SCRIPT" "$HISTORY_FILE" "$BRIGHTNESS_FILE"
+                if [ "$WIZ_LANG" == "FR" ]; then echo "🗑️ Script, service et fichiers de donnees (historique, luminosite) supprimes."
+                else echo "🗑️ Script, service and data files (history, brightness) removed."
+                fi
+            else
+                BACKUP_DIR="/root/proxmox-lcd-backup"
+                mkdir -p "$BACKUP_DIR"
+                [ -f "$PYTHON_SCRIPT" ] && cp "$PYTHON_SCRIPT" "$BACKUP_DIR/$SCRIPT_NAME.bak"
+                [ -f "$HISTORY_FILE" ] && cp "$HISTORY_FILE" "$BACKUP_DIR/cluster_alerts_history.json.bak"
+                [ -f "$BRIGHTNESS_FILE" ] && cp "$BRIGHTNESS_FILE" "$BACKUP_DIR/brightness_state.json.bak"
+                rm -f "$PYTHON_SCRIPT"
+                if [ "$WIZ_LANG" == "FR" ]; then echo "💾 Sauvegarde placee dans $BACKUP_DIR. Service et script principal supprimes."
+                else echo "💾 Backup saved to $BACKUP_DIR. Service and main script removed."
+                fi
+            fi
+
+            msg_uninstalled_done
+            exit 0
         fi
-        echo ""
-        PS3="👉 What would you like to do? "
-        REPLY=""
-        select MODE_CHOICE in "Keep existing configuration (Update script only)" "Reconfigure partially / completely" "Uninstall service and script"; do
-            case $REPLY in
-                1) ACTION_MODE="KEEP"; break ;;
-                2) ACTION_MODE="RECONFIG"; break ;;
-                3) ACTION_MODE="UNINSTALL"; break ;;
-                *) echo "❌ Invalid selection." ;;
-            esac
-        done
-    fi
+    done
 else
     ACTION_MODE="RECONFIG"
-fi
-
-# ==============================================================================
-# 🗑️ UNINSTALL WORKFLOW
-# ==============================================================================
-if [ "$ACTION_MODE" == "UNINSTALL" ]; then
-    echo ""
-    msg_uninstall_confirm
-    if [ "$WIZ_LANG" == "FR" ]; then
-        PS3="👉 Option de desinstallation : "
-        REPLY=""
-        select UNINST_OPT in "Desinstaller tout (Supprimer script, service et historique/config)" "Desinstaller le script et le service, MAIS CONSERVER la configuration et l'historique"; do
-            case $REPLY in
-                1) KEEP_DATA=false; break ;;
-                2) KEEP_DATA=true; break ;;
-                *) echo "❌ Choix invalide." ;;
-            esac
-        done
-    else
-        PS3="👉 Uninstall option: "
-        REPLY=""
-        select UNINST_OPT in "Full uninstall (Remove script, service, config & history)" "Remove script & service ONLY, KEEP configuration and history"; do
-            case $REPLY in
-                1) KEEP_DATA=false; break ;;
-                2) KEEP_DATA=true; break ;;
-                *) echo "❌ Invalid selection." ;;
-            esac
-        done
-    fi
-
-    msg_uninstalling
-    systemctl stop "$SERVICE_NAME" 2>/dev/null || true
-    systemctl disable "$SERVICE_NAME" 2>/dev/null || true
-    rm -f "$SERVICE_FILE"
-    systemctl daemon-reload
-
-    if [ "$KEEP_DATA" == "false" ]; then
-        rm -f "$PYTHON_SCRIPT" "$HISTORY_FILE"
-        if [ "$WIZ_LANG" == "FR" ]; then echo "🗑️ Script, service et fichiers de donnees supprimes."
-        else echo "🗑️ Script, service and data files removed."
-        fi
-    else
-        BACKUP_DIR="/root/proxmox-lcd-backup"
-        mkdir -p "$BACKUP_DIR"
-        [ -f "$PYTHON_SCRIPT" ] && cp "$PYTHON_SCRIPT" "$BACKUP_DIR/$SCRIPT_NAME.bak"
-        [ -f "$HISTORY_FILE" ] && cp "$HISTORY_FILE" "$BACKUP_DIR/cluster_alerts_history.json.bak"
-        rm -f "$PYTHON_SCRIPT"
-        if [ "$WIZ_LANG" == "FR" ]; then echo "💾 Sauvegarde placee dans $BACKUP_DIR. Service et script principal supprimes."
-        else echo "💾 Backup saved to $BACKUP_DIR. Service and main script removed."
-        fi
-    fi
-
-    msg_uninstalled_done
-    exit 0
 fi
 
 # ==============================================================================
@@ -264,14 +279,14 @@ if [ "$ACTION_MODE" == "KEEP" ]; then
     SELECTED_TEMP=${EXISTING_TEMP:-C}
     SELECTED_DATE=${EXISTING_DATE:-"%d/%m/%Y"}
     SELECTED_BRIGHTNESS=${EXISTING_DEFAULT_BRIGHT:-200}
-    SELECTED_CLOCK_BRIGHTNESS=${EXISTING_CLOCK_BRIGHT:-1}
+    SELECTED_CLOCK_BRIGHTNESS=${EXISTING_CLOCK_BRIGHT:-80}
     SELECTED_SCHEDULE_MODE=${EXISTING_SCHEDULE_MODE:-DISABLED}
-    SELECTED_NIGHT_BRIGHT=${EXISTING_NIGHT_BRIGHT:-40}
+    SELECTED_NIGHT_BRIGHT=${EXISTING_NIGHT_BRIGHT:-25}
     SELECTED_FIXED_START=${EXISTING_FIXED_START:-"21:00"}
     SELECTED_FIXED_END=${EXISTING_FIXED_END:-"07:00"}
     SELECTED_SUMMER_START=${EXISTING_SUMMER_START:-"22:30"}
     SELECTED_SUMMER_END=${EXISTING_SUMMER_END:-"06:30"}
-    SELECTED_WINTER_START=${EXISTING_WINTER_START:-"20:00"}
+    SELECTED_WINTER_START=${EXISTING_WINTER_START:-"18:30"}
     SELECTED_WINTER_END=${EXISTING_WINTER_END:-"07:30"}
     SELECTED_PORT=${EXISTING_PORT:-"/dev/serial/by-id/usb-MO_MX2_MX3_MX6_xxxxx-if00-port0"}
     SELECTED_CLUSTER=${EXISTING_CLUSTER:-True}
@@ -370,14 +385,14 @@ else
         echo "💡 Configuration des niveaux de luminosite..."
         read -p "📝 Luminosite active par defaut (0-255) [${EXISTING_DEFAULT_BRIGHT:-200}]: " INPUT_BRIGHTNESS
         SELECTED_BRIGHTNESS=${INPUT_BRIGHTNESS:-${EXISTING_DEFAULT_BRIGHT:-200}}
-        read -p "📝 Luminosite horloge jour par defaut (0-255) [${EXISTING_CLOCK_BRIGHT:-1}]: " INPUT_CLOCK_BRIGHTNESS
-        SELECTED_CLOCK_BRIGHTNESS=${INPUT_CLOCK_BRIGHTNESS:-${EXISTING_CLOCK_BRIGHT:-1}}
+        read -p "📝 Luminosite horloge jour par defaut (0-255) [${EXISTING_CLOCK_BRIGHT:-80}]: " INPUT_CLOCK_BRIGHTNESS
+        SELECTED_CLOCK_BRIGHTNESS=${INPUT_CLOCK_BRIGHTNESS:-${EXISTING_CLOCK_BRIGHT:-80}}
     else
         echo "💡 Brightness levels configuration..."
         read -p "📝 Default active brightness (0-255) [${EXISTING_DEFAULT_BRIGHT:-200}]: " INPUT_BRIGHTNESS
         SELECTED_BRIGHTNESS=${INPUT_BRIGHTNESS:-${EXISTING_DEFAULT_BRIGHT:-200}}
-        read -p "📝 Daytime standby clock brightness (0-255) [${EXISTING_CLOCK_BRIGHT:-1}]: " INPUT_CLOCK_BRIGHTNESS
-        SELECTED_CLOCK_BRIGHTNESS=${INPUT_CLOCK_BRIGHTNESS:-${EXISTING_CLOCK_BRIGHT:-1}}
+        read -p "📝 Daytime standby clock brightness (0-255) [${EXISTING_CLOCK_BRIGHT:-80}]: " INPUT_CLOCK_BRIGHTNESS
+        SELECTED_CLOCK_BRIGHTNESS=${INPUT_CLOCK_BRIGHTNESS:-${EXISTING_CLOCK_BRIGHT:-80}}
     fi
     echo ""
 
@@ -391,22 +406,22 @@ else
                 1) SELECTED_SCHEDULE_MODE="DISABLED"; break ;;
                 2) 
                     SELECTED_SCHEDULE_MODE="SEASONAL"
-                    read -p "📝 Luminosite horloge nocturne (0-255) [${EXISTING_NIGHT_BRIGHT:-40}]: " INPUT_NIGHT_BRIGHT
-                    SELECTED_NIGHT_BRIGHT=${INPUT_NIGHT_BRIGHT:-${EXISTING_NIGHT_BRIGHT:-40}}
+                    read -p "📝 Luminosite horloge nocturne (0-255) [${EXISTING_NIGHT_BRIGHT:-25}]: " INPUT_NIGHT_BRIGHT
+                    SELECTED_NIGHT_BRIGHT=${INPUT_NIGHT_BRIGHT:-${EXISTING_NIGHT_BRIGHT:-25}}
                     read -p "📝 Plage Ete - Debut nuit [${EXISTING_SUMMER_START:-22:30}]: " S_START
                     SELECTED_SUMMER_START=${S_START:-${EXISTING_SUMMER_START:-22:30}}
                     read -p "📝 Plage Ete - Fin nuit [${EXISTING_SUMMER_END:-06:30}]: " S_END
                     SELECTED_SUMMER_END=${S_END:-${EXISTING_SUMMER_END:-06:30}}
-                    read -p "📝 Plage Hiver - Debut nuit [${EXISTING_WINTER_START:-20:00}]: " W_START
-                    SELECTED_WINTER_START=${W_START:-${EXISTING_WINTER_START:-20:00}}
+                    read -p "📝 Plage Hiver - Debut nuit [${EXISTING_WINTER_START:-18:30}]: " W_START
+                    SELECTED_WINTER_START=${W_START:-${EXISTING_WINTER_START:-18:30}}
                     read -p "📝 Plage Hiver - Fin nuit [${EXISTING_WINTER_END:-07:30}]: " W_END
                     SELECTED_WINTER_END=${W_END:-${EXISTING_WINTER_END:-07:30}}
                     break 
                     ;;
                 3) 
                     SELECTED_SCHEDULE_MODE="FIXED"
-                    read -p "📝 Luminosite horloge nocturne (0-255) [${EXISTING_NIGHT_BRIGHT:-40}]: " INPUT_NIGHT_BRIGHT
-                    SELECTED_NIGHT_BRIGHT=${INPUT_NIGHT_BRIGHT:-${EXISTING_NIGHT_BRIGHT:-40}}
+                    read -p "📝 Luminosite horloge nocturne (0-255) [${EXISTING_NIGHT_BRIGHT:-25}]: " INPUT_NIGHT_BRIGHT
+                    SELECTED_NIGHT_BRIGHT=${INPUT_NIGHT_BRIGHT:-${EXISTING_NIGHT_BRIGHT:-25}}
                     read -p "📝 Debut nuit quotidien [${EXISTING_FIXED_START:-21:00}]: " F_START
                     SELECTED_FIXED_START=${F_START:-${EXISTING_FIXED_START:-21:00}}
                     read -p "📝 Fin nuit quotidien [${EXISTING_FIXED_END:-07:00}]: " F_END
@@ -425,22 +440,22 @@ else
                 1) SELECTED_SCHEDULE_MODE="DISABLED"; break ;;
                 2) 
                     SELECTED_SCHEDULE_MODE="SEASONAL"
-                    read -p "📝 Night clock brightness (0-255) [${EXISTING_NIGHT_BRIGHT:-40}]: " INPUT_NIGHT_BRIGHT
-                    SELECTED_NIGHT_BRIGHT=${INPUT_NIGHT_BRIGHT:-${EXISTING_NIGHT_BRIGHT:-40}}
+                    read -p "📝 Night clock brightness (0-255) [${EXISTING_NIGHT_BRIGHT:-25}]: " INPUT_NIGHT_BRIGHT
+                    SELECTED_NIGHT_BRIGHT=${INPUT_NIGHT_BRIGHT:-${EXISTING_NIGHT_BRIGHT:-25}}
                     read -p "📝 Summer night start [${EXISTING_SUMMER_START:-22:30}]: " S_START
                     SELECTED_SUMMER_START=${S_START:-${EXISTING_SUMMER_START:-22:30}}
                     read -p "📝 Summer morning end [${EXISTING_SUMMER_END:-06:30}]: " S_END
                     SELECTED_SUMMER_END=${S_END:-${EXISTING_SUMMER_END:-06:30}}
-                    read -p "📝 Winter night start [${EXISTING_WINTER_START:-20:00}]: " W_START
-                    SELECTED_WINTER_START=${W_START:-${EXISTING_WINTER_START:-20:00}}
+                    read -p "📝 Winter night start [${EXISTING_WINTER_START:-18:30}]: " W_START
+                    SELECTED_WINTER_START=${W_START:-${EXISTING_WINTER_START:-18:30}}
                     read -p "📝 Winter morning end [${EXISTING_WINTER_END:-07:30}]: " W_END
                     SELECTED_WINTER_END=${W_END:-${EXISTING_WINTER_END:-07:30}}
                     break 
                     ;;
                 3) 
                     SELECTED_SCHEDULE_MODE="FIXED"
-                    read -p "📝 Night clock brightness (0-255) [${EXISTING_NIGHT_BRIGHT:-40}]: " INPUT_NIGHT_BRIGHT
-                    SELECTED_NIGHT_BRIGHT=${INPUT_NIGHT_BRIGHT:-${EXISTING_NIGHT_BRIGHT:-40}}
+                    read -p "📝 Night clock brightness (0-255) [${EXISTING_NIGHT_BRIGHT:-25}]: " INPUT_NIGHT_BRIGHT
+                    SELECTED_NIGHT_BRIGHT=${INPUT_NIGHT_BRIGHT:-${EXISTING_NIGHT_BRIGHT:-25}}
                     read -p "📝 Daily night start [${EXISTING_FIXED_START:-21:00}]: " F_START
                     SELECTED_FIXED_START=${F_START:-${EXISTING_FIXED_START:-21:00}}
                     read -p "📝 Daily morning end [${EXISTING_FIXED_END:-07:00}]: " F_END
@@ -577,7 +592,7 @@ sed -i "s|^DATE_FORMAT\s*=.*|DATE_FORMAT = \"$SELECTED_DATE\"|" "$SCRIPT_NAME"
 sed -i "s|^DEFAULT_BRIGHTNESS\s*=.*|DEFAULT_BRIGHTNESS     = $SELECTED_BRIGHTNESS|" "$SCRIPT_NAME"
 sed -i "s|^CLOCK_BRIGHTNESS\s*=.*|CLOCK_BRIGHTNESS       = $SELECTED_CLOCK_BRIGHTNESS|" "$SCRIPT_NAME"
 sed -i "s|^SCHEDULE_MODE\s*=.*|SCHEDULE_MODE          = \"$SELECTED_SCHEDULE_MODE\"|" "$SCRIPT_NAME"
-sed -i "s|^NIGHT_BRIGHTNESS\s*=.*|NIGHT_BRIGHTNESS       = ${SELECTED_NIGHT_BRIGHT:-40}|" "$SCRIPT_NAME"
+sed -i "s|^NIGHT_BRIGHTNESS\s*=.*|NIGHT_BRIGHTNESS       = ${SELECTED_NIGHT_BRIGHT:-25}|" "$SCRIPT_NAME"
 
 if [ "$SELECTED_SCHEDULE_MODE" == "FIXED" ]; then
     sed -i "s|^FIXED_NIGHT_START\s*=.*|FIXED_NIGHT_START      = \"$SELECTED_FIXED_START\"|" "$SCRIPT_NAME"
