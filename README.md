@@ -25,7 +25,7 @@ This project features a fully automated, bilingual installation wizard (`EN` / `
 * 📊 **Real-time Metrics:** Displays CPU usage, RAM utilization, system temperatures, and storage health (SMART).
 * 🌐 **Bilingual Support:** Choice of wizard language (`EN` / `FR`) at startup, and display layout language (`EN` / `FR`).
 * 🌙 **Automated Night Dimming:** Time-based standby clock dimming supporting fixed daily hours or automatic European Summer/Winter (`CEST`/`CET`) profiles.
-* 📜 **Alert History Tracking:** Tracks and displays node offline/online events for 30 days, accessible directly from the main menu.
+* 📜 **Alert History Tracking:** Tracks and displays node offline/online events for 15 days, accessible directly from the main menu.
 * 📺 **LCD-Optimized Text Scrolling:** Smooth scrolling pace adapted to liquid-crystal display response times.
 * 🖥️ **Cluster Awareness:** Dedicated status monitoring screens for cluster nodes (e.g., PVE-02, PVE-03).
 * 🔌 **Hardware Resilience:** Leverages persistent device paths (`/dev/serial/by-id/*`) to secure a stable serial connection.
@@ -123,7 +123,7 @@ Ce projet intègre un assistant d'installation automatisé et bilingue (`EN` / `
 * 📊 **Métriques en temps réel :** Charge CPU, utilisation RAM, températures système et santé SMART des disques.
 * 🌐 **Assistant et Affichage Bilingues :** Choix de la langue de l'assistant (`EN` / `FR`) dès le lancement et de l'écran LCD (`EN` / `FR`).
 * 🌙 **Atténuation Nocturne Automatique :** Diminution automatique de la luminosité de l'horloge selon des plages horaires fixes ou automatiques (profils Été/Hiver Europe `CEST`/`CET`).
-* 📜 **Historique des Alertes :** Enregistrement et consultation des événements d'interruption/réseau des nœuds sur 30 jours, accessible depuis la racine du menu.
+* 📜 **Historique des Alertes :** Enregistrement et consultation des événements d'interruption/réseau des nœuds sur 15 jours, accessible depuis la racine du menu.
 * 📺 **Défilement Lisible sur Cristaux Liquides :** Vitesse de défilement des lignes longues optimisée pour éviter le flou de rémanence du LCD.
 * 🖥️ **Surveillance de Cluster :** Suivi de l'état en ligne/hors ligne des nœuds distants (ex: PVE-02, PVE-03).
 * 🔌 **Stabilité Matérielle :** Connexion série sécurisée via les liens uniques `/dev/serial/by-id/*`.
